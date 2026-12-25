@@ -25,6 +25,13 @@ Setiap kali `Code.gs` berubah: **Deploy → Manage deployments → Edit → Vers
 2. Di GitHub: **Settings → Pages → Source: Deploy from a branch → `main` / `(root)`**.
 3. Buka `https://<username>.github.io/americano-padel/`.
 
+## Riwayat sesi
+
+- Setiap sesi main punya **tanggal** dan **lokasi** (tab Pemain).
+- Sesi yang sedang berjalan otomatis disalin ke sheet `Riwayat`, `Riwayat Pertandingan`, dan `Riwayat Klasemen` setiap kali skor atau pengaturan disimpan.
+- **Buat jadwal baru** memulai sesi baru. Sesi lama tetap ada di riwayat. Sesi yang belum punya skor sama sekali dibuang supaya tidak menumpuk.
+- Tab **Riwayat** menampilkan semua sesi (bisa dicari), detail klasemen, dan semua pertandingan per ronde. Sesi lama bisa dihapus dengan PIN. Sesi yang sedang berjalan tidak bisa dihapus.
+
 ## Keamanan
 
 - Membaca jadwal dan klasemen terbuka untuk siapa pun yang tahu URL.

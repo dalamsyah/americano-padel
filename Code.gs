@@ -1,0 +1,383 @@
+/**
+ * Americano Padel - Google Apps Script (container-bound ke Google Sheets)
+ *
+ * Sheet:
+ *  - Pengaturan : nama turnamen, jumlah lapangan, jumlah ronde
+ *  - Pemain     : daftar nama pemain (kolom A, mulai baris 2, nama harus unik)
+ *  - Jadwal     : jadwal rotasi pasangan + input skor
+ *  - Klasemen   : peringkat otomatis (update saat skor diisi)
+ */
+
+var SH_SET = 'Pengaturan';
+var SH_PLAYER = 'Pemain';
+var SH_JADWAL = 'Jadwal';
+var SH_KLASEMEN = 'Klasemen';
+
+function onOpen() {
+  SpreadsheetApp.getUi()
+    .createMenu('Americano Padel')
+    .addItem('1. Setup sheet', 'setupSheets')
+    .addItem('2. Generate jadwal', 'generateSchedule')
+    .addItem('3. Refresh klasemen', 'updateKlasemen')
+    .addToUi();
+}
+
+/** Update klasemen otomatis saat skor di sheet Jadwal diubah. */
+function onEdit(e) {
+  if (!e || !e.range) return;
+  var sh = e.range.getSheet();
+  if (sh.getName() === SH_JADWAL && e.range.getColumn() >= 5 && e.range.getColumn() <= 6) {
+    updateKlasemen();
+  }
+}
+
+function setupSheets() {
+  ensureSheets_();
+  SpreadsheetApp.getUi().alert(
+    'Setup selesai.\nIsi daftar nama di sheet "Pemain" (min. 4 nama) dan atur lapangan/ronde di "Pengaturan", lalu pilih menu "2. Generate jadwal".'
+  );
+}
+
+function ensureSheets_() {
+  var ss = SpreadsheetApp.getActive();
+
+  var set = ss.getSheetByName(SH_SET) || ss.insertSheet(SH_SET);
+  if (set.getLastRow() === 0) {
+    set.getRange('A1:B3').setValues([
+      ['Nama turnamen', 'Americano Padel'],
+      ['Jumlah lapangan', 2],
+      ['Jumlah ronde', 8]
+    ]);
+    set.getRange('A1:A3').setFontWeight('bold');
+    set.setColumnWidth(1, 160);
+    set.setColumnWidth(2, 200);
+  }
+
+  var pl = ss.getSheetByName(SH_PLAYER) || ss.insertSheet(SH_PLAYER);
+  if (pl.getLastRow() === 0) {
+    pl.getRange('A1').setValue('Nama pemain').setFontWeight('bold');
+    pl.setColumnWidth(1, 200);
+  }
+
+  ss.getSheetByName(SH_JADWAL) || ss.insertSheet(SH_JADWAL);
+  ss.getSheetByName(SH_KLASEMEN) || ss.insertSheet(SH_KLASEMEN);
+
+  // Hapus sheet default kosong jika ada
+  var def = ss.getSheetByName('Sheet1') || ss.getSheetByName('Sheet 1');
+  if (def && def.getLastRow() === 0 && ss.getSheets().length > 1) ss.deleteSheet(def);
+}
+
+function readSettings_() {
+  var ss = SpreadsheetApp.getActive();
+  var set = ss.getSheetByName(SH_SET);
+  var pl = ss.getSheetByName(SH_PLAYER);
+  if (!set || !pl) throw new Error('Jalankan "1. Setup sheet" dulu.');
+
+  var courts = parseInt(set.getRange('B2').getValue(), 10);
+  var rounds = parseInt(set.getRange('B3').getValue(), 10);
+  var title = String(set.getRange('B1').getValue() || 'Americano Padel');
+
+  var names = [];
+  if (pl.getLastRow() > 1) {
+    pl.getRange(2, 1, pl.getLastRow() - 1, 1).getValues().forEach(function (r) {
+      var n = String(r[0]).trim();
+      if (n) names.push(n);
+    });
+  }
+  var uniq = {};
+  names.forEach(function (n) {
+    if (uniq[n.toLowerCase()]) throw new Error('Nama pemain duplikat: ' + n);
+    uniq[n.toLowerCase()] = true;
+  });
+
+  if (names.length < 4) throw new Error('Minimal 4 pemain.');
+  if (!(courts >= 1)) throw new Error('Jumlah lapangan tidak valid.');
+  if (!(rounds >= 1)) throw new Error('Jumlah ronde tidak valid.');
+
+  courts = Math.min(courts, Math.floor(names.length / 4));
+  return { title: title, courts: courts, rounds: rounds, players: names };
+}
+
+function generateSchedule() {
+  var ui = SpreadsheetApp.getUi();
+  var cfg;
+  try {
+    cfg = readSettings_();
+  } catch (err) {
+    ui.alert(err.message);
+    return;
+  }
+
+  var ss = SpreadsheetApp.getActive();
+  var jd = ss.getSheetByName(SH_JADWAL);
+  if (jd.getLastRow() > 1) {
+    var ok = ui.alert('Jadwal dan skor yang ada akan ditimpa. Lanjut?', ui.ButtonSet.YES_NO);
+    if (ok !== ui.Button.YES) return;
+  }
+
+  writeSchedule_(cfg);
+  ss.setActiveSheet(jd);
+}
+
+function writeSchedule_(cfg) {
+  var ss = SpreadsheetApp.getActive();
+  var jd = ss.getSheetByName(SH_JADWAL) || ss.insertSheet(SH_JADWAL);
+  var rounds = buildRounds_(cfg.players.length, cfg.courts, cfg.rounds);
+
+  var rows = [];
+  rounds.forEach(function (rd, i) {
+    var rest = rd.rest.map(function (p) { return cfg.players[p]; }).join(', ');
+    rd.matches.forEach(function (m, c) {
+      rows.push([
+        i + 1, c + 1,
+        cfg.players[m[0]], cfg.players[m[1]], '', '',
+        cfg.players[m[2]], cfg.players[m[3]],
+        c === 0 ? rest : ''
+      ]);
+    });
+  });
+
+  jd.clear();
+  jd.clearConditionalFormatRules();
+  var header = ['Ronde', 'Lapangan', 'Tim A - Pemain 1', 'Tim A - Pemain 2', 'Skor A', 'Skor B',
+                'Tim B - Pemain 1', 'Tim B - Pemain 2', 'Istirahat'];
+  jd.getRange(1, 1, 1, header.length).setValues([header])
+    .setFontWeight('bold').setBackground('#1a73e8').setFontColor('#ffffff');
+  jd.getRange(2, 1, rows.length, header.length).setValues(rows);
+  jd.setFrozenRows(1);
+
+  var rule = SpreadsheetApp.newDataValidation()
+    .requireNumberGreaterThanOrEqualTo(0).setAllowInvalid(false)
+    .setHelpText('Isi dengan angka >= 0').build();
+  jd.getRange(2, 5, rows.length, 2).setDataValidation(rule).setBackground('#fff8e1')
+    .setHorizontalAlignment('center');
+  jd.getRange(2, 1, rows.length, 2).setHorizontalAlignment('center');
+
+  // Garis pemisah tiap ronde
+  var perRound = cfg.courts;
+  for (var r = perRound; r <= rows.length; r += perRound) {
+    jd.getRange(r + 1, 1, 1, header.length).setBorder(null, null, true, null, null, null);
+  }
+  jd.autoResizeColumns(1, header.length);
+
+  updateKlasemen();
+}
+
+/**
+ * Buat jadwal ronde dengan meminimalkan pengulangan partner dan lawan.
+ * Pemain istirahat dipilih dari yang paling banyak sudah bermain.
+ * Return: [{ rest:[idx], matches:[[a1,a2,b1,b2], ...] }]
+ */
+function buildRounds_(n, courts, roundCount) {
+  var partner = zeros_(n), opp = zeros_(n), played = [], rested = [];
+  for (var i = 0; i < n; i++) { played.push(0); rested.push(0); }
+  var perRound = courts * 4;
+  var result = [];
+
+  for (var r = 0; r < roundCount; r++) {
+    // pilih yang bermain: yang paling sedikit bermain, tie-break acak
+    var order = shuffle_(range_(n)).sort(function (a, b) { return played[a] - played[b]; });
+    var playing = order.slice(0, perRound);
+    var rest = order.slice(perRound);
+
+    var best = null, bestCost = Infinity;
+    for (var t = 0; t < 400; t++) {
+      var s = shuffle_(playing.slice());
+      var cost = 0, ms = [];
+      for (var c = 0; c < courts; c++) {
+        var a = s[c * 4], b = s[c * 4 + 1], x = s[c * 4 + 2], y = s[c * 4 + 3];
+        cost += 10 * (partner[a][b] + partner[x][y]);
+        cost += opp[a][x] + opp[a][y] + opp[b][x] + opp[b][y];
+        ms.push([a, b, x, y]);
+      }
+      if (cost < bestCost) { bestCost = cost; best = ms; if (cost === 0) break; }
+    }
+
+    best.forEach(function (m) {
+      partner[m[0]][m[1]]++; partner[m[1]][m[0]]++;
+      partner[m[2]][m[3]]++; partner[m[3]][m[2]]++;
+      [m[0], m[1]].forEach(function (p) {
+        [m[2], m[3]].forEach(function (q) { opp[p][q]++; opp[q][p]++; });
+      });
+      m.forEach(function (p) { played[p]++; });
+    });
+    rest.forEach(function (p) { rested[p]++; });
+    result.push({ rest: rest, matches: best });
+  }
+  return result;
+}
+
+function updateKlasemen() {
+  var ss = SpreadsheetApp.getActive();
+  var jd = ss.getSheetByName(SH_JADWAL);
+  var pl = ss.getSheetByName(SH_PLAYER);
+  var kl = ss.getSheetByName(SH_KLASEMEN) || ss.insertSheet(SH_KLASEMEN);
+  if (!jd || !pl) return [];
+
+  var stats = {};
+  var order = [];
+  if (pl.getLastRow() > 1) {
+    pl.getRange(2, 1, pl.getLastRow() - 1, 1).getValues().forEach(function (r) {
+      var n = String(r[0]).trim();
+      if (n && !stats[n]) {
+        stats[n] = { main: 0, poin: 0, kebobolan: 0, menang: 0, seri: 0, kalah: 0 };
+        order.push(n);
+      }
+    });
+  }
+
+  if (jd.getLastRow() > 1) {
+    jd.getRange(2, 1, jd.getLastRow() - 1, 8).getValues().forEach(function (r) {
+      var sa = r[4], sb = r[5];
+      if (sa === '' || sb === '' || isNaN(sa) || isNaN(sb)) return;
+      sa = Number(sa); sb = Number(sb);
+      var teamA = [String(r[2]).trim(), String(r[3]).trim()];
+      var teamB = [String(r[6]).trim(), String(r[7]).trim()];
+      apply_(stats, teamA, sa, sb);
+      apply_(stats, teamB, sb, sa);
+    });
+  }
+
+  var list = order.map(function (n) {
+    var s = stats[n];
+    return [n, s.main, s.menang, s.seri, s.kalah, s.poin, s.kebobolan, s.poin - s.kebobolan];
+  });
+  // Urut: poin, lalu selisih, lalu menang
+  list.sort(function (a, b) { return b[5] - a[5] || b[7] - a[7] || b[2] - a[2]; });
+
+  var out = list.map(function (r, i) { return [i + 1].concat(r); });
+  var header = ['Peringkat', 'Nama', 'Main', 'Menang', 'Seri', 'Kalah', 'Total Poin', 'Poin Lawan', 'Selisih'];
+
+  kl.clear();
+  kl.getRange(1, 1, 1, header.length).setValues([header])
+    .setFontWeight('bold').setBackground('#188038').setFontColor('#ffffff');
+  if (out.length) {
+    kl.getRange(2, 1, out.length, header.length).setValues(out);
+    kl.getRange(2, 1, out.length, header.length).setHorizontalAlignment('center');
+    kl.getRange(2, 2, out.length, 1).setHorizontalAlignment('left');
+    kl.getRange(2, 1, Math.min(3, out.length), header.length).setFontWeight('bold');
+  }
+  kl.setFrozenRows(1);
+  kl.autoResizeColumns(1, header.length);
+  return out;
+}
+
+function apply_(stats, team, own, other) {
+  team.forEach(function (n) {
+    var s = stats[n];
+    if (!s) return;
+    s.main++;
+    s.poin += own;
+    s.kebobolan += other;
+    if (own > other) s.menang++;
+    else if (own < other) s.kalah++;
+    else s.seri++;
+  });
+}
+
+// ---------- util ----------
+function zeros_(n) {
+  var m = [];
+  for (var i = 0; i < n; i++) { m.push(range_(n).map(function () { return 0; })); }
+  return m;
+}
+function range_(n) {
+  var a = [];
+  for (var i = 0; i < n; i++) a.push(i);
+  return a;
+}
+function shuffle_(a) {
+  for (var i = a.length - 1; i > 0; i--) {
+    var j = Math.floor(Math.random() * (i + 1));
+    var t = a[i]; a[i] = a[j]; a[j] = t;
+  }
+  return a;
+}
+
+// ---------- Web app ----------
+function doGet() {
+  return HtmlService.createHtmlOutputFromFile('Index')
+    .setTitle('Americano Padel')
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+}
+
+/** Semua data yang dibutuhkan UI. */
+function getState() {
+  var ss = SpreadsheetApp.getActive();
+  var set = ss.getSheetByName(SH_SET);
+  var pl = ss.getSheetByName(SH_PLAYER);
+  var jd = ss.getSheetByName(SH_JADWAL);
+
+  var state = { title: 'Americano Padel', courts: 2, rounds: 8, players: [], matches: [], standings: [] };
+  if (set) {
+    state.title = String(set.getRange('B1').getValue() || state.title);
+    state.courts = Number(set.getRange('B2').getValue()) || 2;
+    state.rounds = Number(set.getRange('B3').getValue()) || 8;
+  }
+  if (pl && pl.getLastRow() > 1) {
+    pl.getRange(2, 1, pl.getLastRow() - 1, 1).getValues().forEach(function (r) {
+      var n = String(r[0]).trim();
+      if (n) state.players.push(n);
+    });
+  }
+  if (jd && jd.getLastRow() > 1) {
+    var lastRest = '';
+    jd.getRange(2, 1, jd.getLastRow() - 1, 9).getValues().forEach(function (r, i) {
+      if (r[8] !== '' || r[1] === 1) lastRest = String(r[8]);
+      state.matches.push({
+        row: i + 2, round: r[0], court: r[1],
+        a: [r[2], r[3]], b: [r[6], r[7]],
+        sa: r[4], sb: r[5], rest: r[1] === 1 ? lastRest : ''
+      });
+    });
+  }
+  state.standings = updateKlasemen();
+  return state;
+}
+
+/** Simpan pengaturan dan daftar pemain dari UI. */
+function saveSetup(data) {
+  ensureSheets_();
+  var ss = SpreadsheetApp.getActive();
+  var courts = parseInt(data.courts, 10), rounds = parseInt(data.rounds, 10);
+  if (!(courts >= 1) || !(rounds >= 1)) throw new Error('Lapangan dan ronde harus >= 1.');
+
+  var names = [], seen = {};
+  (data.players || []).forEach(function (n) {
+    n = String(n).trim();
+    if (!n) return;
+    if (seen[n.toLowerCase()]) throw new Error('Nama pemain duplikat: ' + n);
+    seen[n.toLowerCase()] = true;
+    names.push(n);
+  });
+
+  var set = ss.getSheetByName(SH_SET);
+  set.getRange('B1:B3').setValues([[String(data.title || 'Americano Padel').substring(0, 100)], [courts], [rounds]]);
+
+  var pl = ss.getSheetByName(SH_PLAYER);
+  if (pl.getLastRow() > 1) pl.getRange(2, 1, pl.getLastRow() - 1, 1).clearContent();
+  if (names.length) pl.getRange(2, 1, names.length, 1).setValues(names.map(function (n) { return [n]; }));
+  return getState();
+}
+
+/** Generate jadwal dari UI (menimpa jadwal lama). */
+function generateFromWeb() {
+  ensureSheets_();
+  writeSchedule_(readSettings_());
+  return getState();
+}
+
+/** Simpan skor satu pertandingan. Skor kosong = hapus. */
+function saveScore(row, sa, sb) {
+  var jd = SpreadsheetApp.getActive().getSheetByName(SH_JADWAL);
+  row = parseInt(row, 10);
+  if (!jd || !(row >= 2) || row > jd.getLastRow()) throw new Error('Baris tidak valid.');
+  var vals = [sa, sb].map(function (v) {
+    if (v === '' || v === null || v === undefined) return '';
+    var n = Number(v);
+    if (isNaN(n) || n < 0) throw new Error('Skor harus angka >= 0.');
+    return n;
+  });
+  jd.getRange(row, 5, 1, 2).setValues([vals]);
+  return updateKlasemen();
+}

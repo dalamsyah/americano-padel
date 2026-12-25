@@ -207,11 +207,35 @@ function buildRounds_(n, courts, roundCount) {
   return result;
 }
 
+/** Hitung dan tulis klasemen ke sheet Klasemen. */
 function updateKlasemen() {
+  var ss = SpreadsheetApp.getActive();
+  var out = computeStandings_();
+  var kl = ss.getSheetByName(SH_KLASEMEN) || ss.insertSheet(SH_KLASEMEN);
+  var header = ['Peringkat', 'Nama', 'Main', 'Menang', 'Seri', 'Kalah', 'Total Poin', 'Poin Lawan', 'Selisih'];
+
+  kl.clear();
+  kl.getRange(1, 1, 1, header.length).setValues([header])
+    .setFontWeight('bold').setBackground('#188038').setFontColor('#ffffff');
+  if (out.length) {
+    kl.getRange(2, 1, out.length, header.length).setValues(out);
+    kl.getRange(2, 1, out.length, header.length).setHorizontalAlignment('center');
+    kl.getRange(2, 2, out.length, 1).setHorizontalAlignment('left');
+    kl.getRange(2, 1, Math.min(3, out.length), header.length).setFontWeight('bold');
+  }
+  kl.setFrozenRows(1);
+  kl.autoResizeColumns(1, header.length);
+  return out;
+}
+
+/**
+ * Hitung klasemen tanpa menulis ke sheet.
+ * Baris: [peringkat, nama, main, menang, seri, kalah, poin, poinLawan, selisih]
+ */
+function computeStandings_() {
   var ss = SpreadsheetApp.getActive();
   var jd = ss.getSheetByName(SH_JADWAL);
   var pl = ss.getSheetByName(SH_PLAYER);
-  var kl = ss.getSheetByName(SH_KLASEMEN) || ss.insertSheet(SH_KLASEMEN);
   if (!jd || !pl) return [];
 
   var stats = {};
@@ -245,21 +269,7 @@ function updateKlasemen() {
   // Urut: poin, lalu selisih, lalu menang
   list.sort(function (a, b) { return b[5] - a[5] || b[7] - a[7] || b[2] - a[2]; });
 
-  var out = list.map(function (r, i) { return [i + 1].concat(r); });
-  var header = ['Peringkat', 'Nama', 'Main', 'Menang', 'Seri', 'Kalah', 'Total Poin', 'Poin Lawan', 'Selisih'];
-
-  kl.clear();
-  kl.getRange(1, 1, 1, header.length).setValues([header])
-    .setFontWeight('bold').setBackground('#188038').setFontColor('#ffffff');
-  if (out.length) {
-    kl.getRange(2, 1, out.length, header.length).setValues(out);
-    kl.getRange(2, 1, out.length, header.length).setHorizontalAlignment('center');
-    kl.getRange(2, 2, out.length, 1).setHorizontalAlignment('left');
-    kl.getRange(2, 1, Math.min(3, out.length), header.length).setFontWeight('bold');
-  }
-  kl.setFrozenRows(1);
-  kl.autoResizeColumns(1, header.length);
-  return out;
+  return list.map(function (r, i) { return [i + 1].concat(r); });
 }
 
 function apply_(stats, team, own, other) {
@@ -294,11 +304,65 @@ function shuffle_(a) {
   return a;
 }
 
-// ---------- Web app ----------
-function doGet() {
+// ---------- Web app & API ----------
+//
+// Dua cara pakai:
+//  1. HtmlService (buka URL /exec tanpa parameter) -> tampil Index.html di iframe Google.
+//  2. API JSON untuk index.html di GitHub Pages:
+//     POST /exec, body (text/plain): {"fn":"getState","args":[]}
+//     Respons: {"ok":true,"value":...} atau {"ok":false,"message":"..."}
+//
+// Fungsi yang mengubah data butuh PIN. Set di Project Settings -> Script properties:
+//   key = PIN, value = PIN pilihanmu. Tanpa PIN, semua perubahan ditolak.
+
+var API_FUNCTIONS = {
+  getState: function (args) { return getState(); },
+  checkPin: function (args) { return checkPin(args[0]); },
+  saveSetup: function (args) { return saveSetup(args[0], args[1]); },
+  generateFromWeb: function (args) { return generateFromWeb(args[0]); },
+  saveScore: function (args) { return saveScore(args[0], args[1], args[2], args[3]); }
+};
+
+function doGet(e) {
+  if (e && e.parameter && e.parameter.fn === 'getState') return json_({ ok: true, value: getState() });
   return HtmlService.createHtmlOutputFromFile('Index')
     .setTitle('Americano Padel')
-    .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1, viewport-fit=cover');
+}
+
+function doPost(e) {
+  try {
+    var req = JSON.parse((e && e.postData && e.postData.contents) || '{}');
+    var fn = API_FUNCTIONS.hasOwnProperty(req.fn) ? API_FUNCTIONS[req.fn] : null;
+    if (!fn) throw new Error('Fungsi tidak dikenal.');
+    var args = Array.isArray(req.args) ? req.args : [];
+    return json_({ ok: true, value: fn(args) });
+  } catch (err) {
+    return json_({ ok: false, message: err && err.message ? err.message : String(err) });
+  }
+}
+
+function json_(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}
+
+/** Cek PIN. Lempar error kalau salah atau belum diset. */
+function requirePin_(pin) {
+  var expected = PropertiesService.getScriptProperties().getProperty('PIN');
+  if (!expected) throw new Error('PIN belum diset di Script properties.');
+  if (String(pin || '') !== String(expected)) throw new Error('PIN salah.');
+}
+
+function checkPin(pin) {
+  requirePin_(pin);
+  return true;
+}
+
+/** Jalankan fn dengan lock supaya dua HP yang menyimpan bersamaan tidak saling timpa. */
+function withLock_(fn) {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(20000)) throw new Error('Server sibuk, coba lagi.');
+  try { return fn(); } finally { lock.releaseLock(); }
 }
 
 /** Semua data yang dibutuhkan UI. */
@@ -331,12 +395,17 @@ function getState() {
       });
     });
   }
-  state.standings = updateKlasemen();
+  state.standings = computeStandings_();
   return state;
 }
 
 /** Simpan pengaturan dan daftar pemain dari UI. */
-function saveSetup(data) {
+function saveSetup(data, pin) {
+  requirePin_(pin);
+  return withLock_(function () { return saveSetup_(data || {}); });
+}
+
+function saveSetup_(data) {
   ensureSheets_();
   var ss = SpreadsheetApp.getActive();
   var courts = parseInt(data.courts, 10), rounds = parseInt(data.rounds, 10);
@@ -361,14 +430,22 @@ function saveSetup(data) {
 }
 
 /** Generate jadwal dari UI (menimpa jadwal lama). */
-function generateFromWeb() {
-  ensureSheets_();
-  writeSchedule_(readSettings_());
-  return getState();
+function generateFromWeb(pin) {
+  requirePin_(pin);
+  return withLock_(function () {
+    ensureSheets_();
+    writeSchedule_(readSettings_());
+    return getState();
+  });
 }
 
 /** Simpan skor satu pertandingan. Skor kosong = hapus. */
-function saveScore(row, sa, sb) {
+function saveScore(row, sa, sb, pin) {
+  requirePin_(pin);
+  return withLock_(function () { return saveScore_(row, sa, sb); });
+}
+
+function saveScore_(row, sa, sb) {
   var jd = SpreadsheetApp.getActive().getSheetByName(SH_JADWAL);
   row = parseInt(row, 10);
   if (!jd || !(row >= 2) || row > jd.getLastRow()) throw new Error('Baris tidak valid.');

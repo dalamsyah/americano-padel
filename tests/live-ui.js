@@ -9,6 +9,7 @@ const URL = 'https://dalamsyah.github.io/americano-padel/';
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  page.on('response', (r) => { if (r.status() >= 400) errors.push(r.status() + ' ' + r.url().slice(0, 120)); });
 
   await page.goto(URL, { waitUntil: 'networkidle' });
   await page.waitForFunction(() => !document.querySelector('#tab-jadwal').textContent.includes('Memuat'), null, { timeout: 30000 });

@@ -56,6 +56,9 @@ function check(name, cond, extra) {
   await page.click('#nav button[data-tab=setup]');
   const names = ['Andi', 'Budi', 'Citra', 'Dewi', 'Eko', 'Fajar', 'Gita', 'Hadi', 'Indra', 'Joko'];
   await page.fill('#f-title', 'Turnamen Uji');
+  check('tanggal default terisi', /^\d{4}-\d{2}-\d{2}$/.test(await page.inputValue('#f-date')), await page.inputValue('#f-date'));
+  await page.fill('#f-date', '2026-12-08');
+  await page.fill('#f-venue', 'Padel ABC');
   await page.fill('#f-courts', '2');
   await page.fill('#f-rounds', '4');
   await page.fill('#f-players', names.join('\n'));
@@ -199,7 +202,72 @@ function check(name, cond, extra) {
 
   // 9. Overflow horizontal
   console.log('9. Layout');
-  for (const tab of ['jadwal', 'klasemen', 'setup']) {
+  // 10. Riwayat
+  console.log('10. Riwayat');
+  const events = () => env.ss.getSheetByName('Riwayat').getRange(2, 1, Math.max(1, env.ss.getSheetByName('Riwayat').getLastRow() - 1), 11).getValues().filter((r) => r[0] !== '');
+  const countRows = (sheet, id) => { const sh = env.ss.getSheetByName(sheet); return sh.getLastRow() < 2 ? 0 : sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues().filter((r) => r[0] === id).length; };
+  let ev = events();
+  check('sesi 1 tersimpan otomatis di Riwayat', ev.length === 1, ev.length);
+  const id1 = ev[0][0];
+  check('sesi 1: tanggal 2026-12-08, lokasi Padel ABC', ev[0][1] === '2026-12-08' && ev[0][2] === 'Padel ABC', ev[0].slice(0, 3).join('|'));
+  check('sesi 1: 8 pertandingan tersalin', countRows('Riwayat Pertandingan', id1) === 8);
+  check('sesi 1: 10 baris klasemen tersalin', countRows('Riwayat Klasemen', id1) === 10);
+  check('subtitle header tampil tanggal & lokasi', (await page.textContent('#subtitle')).includes('8 Des 2026') && (await page.textContent('#subtitle')).includes('Padel ABC'), await page.textContent('#subtitle'));
+
+  // Sesi 2: tanggal & lokasi lain
+  await page.click('#nav button[data-tab=setup]');
+  await page.fill('#f-players', names.join('\n'));
+  await page.fill('#f-date', '2026-12-15');
+  await page.fill('#f-venue', 'Padel XYZ');
+  await page.click('#btn-gen');
+  await page.waitForFunction(() => document.getElementById('subtitle').textContent.includes('Padel XYZ'));
+  ev = events();
+  const e1 = ev.find((r) => r[0] === id1), e2 = ev.find((r) => r[0] !== id1);
+  check('ada 2 sesi di Riwayat', ev.length === 2, ev.length);
+  check('sesi 1 tetap 8 Des / Padel ABC', e1 && e1[1] === '2026-12-08' && e1[2] === 'Padel ABC', e1 && e1.slice(0, 3).join('|'));
+  check('sesi 1 skornya tetap ada', e1 && e1[7] >= 1, e1 && e1[7]);
+  check('sesi 2: 15 Des / Padel XYZ, belum ada skor', e2 && e2[1] === '2026-12-15' && e2[2] === 'Padel XYZ' && e2[7] === 0, e2 && e2.join('|'));
+  check('jadwal sesi 2 kosong skornya', !(await page.$('#tab-jadwal .badge.ok')));
+
+  // Buat ulang sesi 2 tanpa skor -> sesi kosong lama dibuang, tidak menumpuk
+  await page.click('#nav button[data-tab=setup]');
+  await Promise.all([page.waitForResponse(API), page.click('#btn-gen')]);
+  await page.waitForTimeout(300);
+  check('generate ulang tanpa skor tidak menambah sesi', events().length === 2, events().length);
+
+  // UI riwayat
+  await page.click('#nav button[data-tab=riwayat]');
+  await page.waitForSelector('#tab-riwayat .ev');
+  const cards = await page.$$('#tab-riwayat .ev');
+  check('2 kartu riwayat', cards.length === 2, cards.length);
+  check('kartu teratas = sesi terbaru (15 Des), badge Berjalan', (await cards[0].textContent()).includes('15 Des 2026') && (await cards[0].textContent()).includes('Berjalan'), await cards[0].textContent());
+  await shot('11-riwayat');
+  await page.fill('#tab-riwayat .search', 'abc');
+  check('cari "abc" -> 1 kartu', (await page.$$('#tab-riwayat .ev')).length === 1);
+  await page.click('#tab-riwayat .ev');
+  await page.waitForSelector('#tab-riwayat .rank');
+  check('detail: lokasi Padel ABC', (await page.textContent('#tab-riwayat .ev-head')).includes('Padel ABC'));
+  check('detail: 10 baris klasemen', (await page.$$('#tab-riwayat .rank')).length === 10);
+  await shot('12-riwayat-detail');
+  await page.click('#tab-riwayat .seg button >> nth=1');
+  check('detail: 8 pertandingan', (await page.$$('#tab-riwayat .hm')).length === 8);
+  check('detail: skor 13 : 10 tersimpan', (await page.textContent('#tab-riwayat')).includes('13 : 10'));
+  await shot('13-riwayat-pertandingan');
+  check('sesi lama bisa dihapus (tombol ada)', !!(await page.$('#tab-riwayat .btn.danger')));
+  await page.click('#tab-riwayat .btn.danger');
+  await page.waitForFunction(() => !document.querySelector('#tab-riwayat .ev-head'));
+  check('hapus: sisa 1 sesi', events().length === 1, events().length);
+  check('hapus: baris pertandingan & klasemen ikut terhapus', countRows('Riwayat Pertandingan', id1) === 0 && countRows('Riwayat Klasemen', id1) === 0);
+  await page.fill('#tab-riwayat .search', '');
+  await page.click('#tab-riwayat .ev');
+  await page.waitForSelector('#tab-riwayat .ev-head');
+  check('sesi berjalan tidak bisa dihapus (tombol tidak ada)', !(await page.$('#tab-riwayat .btn.danger')));
+  const curId = String(env.ss.getSheetByName('Pengaturan').getRange('B6').getValue());
+  const delCur = JSON.parse(env.ctx.doPost({ postData: { contents: JSON.stringify({ fn: 'deleteEvent', args: [curId, '1234'] }) } }).getContent());
+  check('API menolak hapus sesi berjalan', delCur.ok === false, JSON.stringify(delCur));
+  await page.click('#tab-riwayat .back');
+
+  for (const tab of ['jadwal', 'klasemen', 'riwayat', 'setup']) {
     await page.click(`#nav button[data-tab=${tab}]`);
     const over = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
     check(`tidak ada scroll horizontal di tab ${tab}`, !over);

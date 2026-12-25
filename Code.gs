@@ -6,12 +6,24 @@
  *  - Pemain     : daftar nama pemain (kolom A, mulai baris 2, nama harus unik)
  *  - Jadwal     : jadwal rotasi pasangan + input skor
  *  - Klasemen   : peringkat otomatis (update saat skor diisi)
+ *  - Riwayat, Riwayat Pertandingan, Riwayat Klasemen :
+ *      arsip semua sesi main (tanggal + lokasi). Sesi berjalan disinkronkan otomatis
+ *      setiap kali skor/pengaturan disimpan, jadi sesi lama tetap ada saat jadwal baru dibuat.
  */
 
 var SH_SET = 'Pengaturan';
 var SH_PLAYER = 'Pemain';
 var SH_JADWAL = 'Jadwal';
 var SH_KLASEMEN = 'Klasemen';
+var SH_EVENT = 'Riwayat';
+var SH_HMATCH = 'Riwayat Pertandingan';
+var SH_HRANK = 'Riwayat Klasemen';
+
+var EVENT_HEADER = ['ID', 'Tanggal', 'Lokasi', 'Nama turnamen', 'Lapangan', 'Ronde', 'Pemain',
+                    'Pertandingan selesai', 'Total pertandingan', 'Juara', 'Diperbarui'];
+var HMATCH_HEADER = ['Event ID', 'Ronde', 'Lapangan', 'Tim A - Pemain 1', 'Tim A - Pemain 2', 'Skor A', 'Skor B',
+                     'Tim B - Pemain 1', 'Tim B - Pemain 2', 'Istirahat'];
+var HRANK_HEADER = ['Event ID', 'Peringkat', 'Nama', 'Main', 'Menang', 'Seri', 'Kalah', 'Total Poin', 'Poin Lawan', 'Selisih'];
 
 function onOpen() {
   SpreadsheetApp.getUi()
@@ -28,6 +40,7 @@ function onEdit(e) {
   var sh = e.range.getSheet();
   if (sh.getName() === SH_JADWAL && e.range.getColumn() >= 5 && e.range.getColumn() <= 6) {
     updateKlasemen();
+    syncHistory_();
   }
 }
 
@@ -52,6 +65,14 @@ function ensureSheets_() {
     set.setColumnWidth(1, 160);
     set.setColumnWidth(2, 200);
   }
+  if (!set.getRange('A4').getValue()) {
+    set.getRange('A4:A6').setValues([['Tanggal'], ['Lokasi / venue'], ['Event ID (otomatis)']]).setFontWeight('bold');
+    if (!set.getRange('B4').getValue()) set.getRange('B4').setNumberFormat('@').setValue(today_());
+  }
+
+  sheetWithHeader_(SH_EVENT, EVENT_HEADER);
+  sheetWithHeader_(SH_HMATCH, HMATCH_HEADER);
+  sheetWithHeader_(SH_HRANK, HRANK_HEADER);
 
   var pl = ss.getSheetByName(SH_PLAYER) || ss.insertSheet(SH_PLAYER);
   if (pl.getLastRow() === 0) {
@@ -111,12 +132,29 @@ function generateSchedule() {
   var ss = SpreadsheetApp.getActive();
   var jd = ss.getSheetByName(SH_JADWAL);
   if (jd.getLastRow() > 1) {
-    var ok = ui.alert('Jadwal dan skor yang ada akan ditimpa. Lanjut?', ui.ButtonSet.YES_NO);
+    var ok = ui.alert('Jadwal sekarang disimpan ke Riwayat lalu diganti jadwal baru. Lanjut?', ui.ButtonSet.YES_NO);
     if (ok !== ui.Button.YES) return;
   }
 
-  writeSchedule_(cfg);
+  ensureSheets_();
+  syncHistory_();
+  startNewEvent_(cfg);
   ss.setActiveSheet(jd);
+}
+
+/**
+ * Mulai sesi baru: sesi lama disimpan dulu ke riwayat (atau dibuang kalau belum ada skor),
+ * lalu jadwal baru dibuat dengan Event ID baru.
+ */
+// Pemanggil wajib menjalankan syncHistory_() sebelum mengubah pengaturan (tanggal/lokasi),
+// supaya sesi lama tersimpan dengan data aslinya.
+function startNewEvent_(cfg) {
+  var set = SpreadsheetApp.getActive().getSheetByName(SH_SET);
+  var oldId = String(set.getRange('B6').getValue() || '');
+  if (oldId && countScored_() === 0) removeEvent_(oldId);
+  set.getRange('B6').setValue(newEventId_());
+  writeSchedule_(cfg);
+  syncHistory_();
 }
 
 function writeSchedule_(cfg) {
@@ -319,8 +357,11 @@ var API_FUNCTIONS = {
   getState: function (args) { return getState(); },
   checkPin: function (args) { return checkPin(args[0]); },
   saveSetup: function (args) { return saveSetup(args[0], args[1]); },
-  generateFromWeb: function (args) { return generateFromWeb(args[0]); },
-  saveScore: function (args) { return saveScore(args[0], args[1], args[2], args[3]); }
+  generateFromWeb: function (args) { return generateFromWeb(args[0], args[1]); },
+  saveScore: function (args) { return saveScore(args[0], args[1], args[2], args[3]); },
+  getHistory: function (args) { return getHistory(); },
+  getEvent: function (args) { return getEvent(args[0]); },
+  deleteEvent: function (args) { return deleteEvent(args[0], args[1]); }
 };
 
 function doGet(e) {
@@ -372,11 +413,15 @@ function getState() {
   var pl = ss.getSheetByName(SH_PLAYER);
   var jd = ss.getSheetByName(SH_JADWAL);
 
-  var state = { title: 'Americano Padel', courts: 2, rounds: 8, players: [], matches: [], standings: [] };
+  var state = { title: 'Americano Padel', courts: 2, rounds: 8, date: today_(), venue: '', eventId: '',
+                players: [], matches: [], standings: [] };
   if (set) {
     state.title = String(set.getRange('B1').getValue() || state.title);
     state.courts = Number(set.getRange('B2').getValue()) || 2;
     state.rounds = Number(set.getRange('B3').getValue()) || 8;
+    state.date = dateStr_(set.getRange('B4').getValue()) || state.date;
+    state.venue = String(set.getRange('B5').getValue() || '');
+    state.eventId = String(set.getRange('B6').getValue() || '');
   }
   if (pl && pl.getLastRow() > 1) {
     pl.getRange(2, 1, pl.getLastRow() - 1, 1).getValues().forEach(function (r) {
@@ -402,7 +447,7 @@ function getState() {
 /** Simpan pengaturan dan daftar pemain dari UI. */
 function saveSetup(data, pin) {
   requirePin_(pin);
-  return withLock_(function () { return saveSetup_(data || {}); });
+  return withLock_(function () { return saveSetupAndSync_(data || {}); });
 }
 
 function saveSetup_(data) {
@@ -420,23 +465,188 @@ function saveSetup_(data) {
     names.push(n);
   });
 
+  var date = String(data.date || '').trim() || today_();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('Format tanggal harus YYYY-MM-DD.');
+
   var set = ss.getSheetByName(SH_SET);
   set.getRange('B1:B3').setValues([[String(data.title || 'Americano Padel').substring(0, 100)], [courts], [rounds]]);
+  set.getRange('B4').setNumberFormat('@').setValue(date);
+  set.getRange('B5').setValue(String(data.venue || '').trim().substring(0, 100));
 
   var pl = ss.getSheetByName(SH_PLAYER);
   if (pl.getLastRow() > 1) pl.getRange(2, 1, pl.getLastRow() - 1, 1).clearContent();
   if (names.length) pl.getRange(2, 1, names.length, 1).setValues(names.map(function (n) { return [n]; }));
+}
+
+/**
+ * Simpan pengaturan untuk sesi berjalan. Perubahan tanggal/lokasi ikut ke riwayat sesi ini.
+ */
+function saveSetupAndSync_(data) {
+  saveSetup_(data);
+  syncHistory_();
   return getState();
 }
 
-/** Generate jadwal dari UI (menimpa jadwal lama). */
-function generateFromWeb(pin) {
+/**
+ * Buat sesi baru dari UI. Sesi lama tetap tersimpan di riwayat.
+ * data = isi form (judul, tanggal, lokasi, lapangan, ronde, pemain). Opsional.
+ */
+function generateFromWeb(data, pin) {
+  if (pin === undefined && typeof data !== 'object') { pin = data; data = null; }
   requirePin_(pin);
   return withLock_(function () {
     ensureSheets_();
-    writeSchedule_(readSettings_());
+    syncHistory_();             // simpan sesi lama apa adanya sebelum pengaturan berubah
+    if (data) saveSetup_(data);
+    startNewEvent_(readSettings_());
     return getState();
   });
+}
+
+// ---------- Riwayat ----------
+
+/** Daftar semua sesi, terbaru dulu. */
+function getHistory() {
+  var sh = SpreadsheetApp.getActive().getSheetByName(SH_EVENT);
+  if (!sh) return [];
+  var list = readRows_(sh, EVENT_HEADER.length).filter(function (r) { return r[0] !== ''; }).map(eventObj_);
+  list.sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : (a.updated < b.updated ? 1 : -1); });
+  return list;
+}
+
+/** Detail satu sesi: info, pertandingan, klasemen. */
+function getEvent(id) {
+  id = String(id || '');
+  var ss = SpreadsheetApp.getActive();
+  var evSh = ss.getSheetByName(SH_EVENT);
+  if (!id || !evSh) throw new Error('Sesi tidak ditemukan.');
+  var ev = readRows_(evSh, EVENT_HEADER.length).filter(function (r) { return String(r[0]) === id; })[0];
+  if (!ev) throw new Error('Sesi tidak ditemukan.');
+
+  var matches = readRows_(ss.getSheetByName(SH_HMATCH), HMATCH_HEADER.length)
+    .filter(function (r) { return String(r[0]) === id; })
+    .map(function (r) {
+      return { round: r[1], court: r[2], a: [r[3], r[4]], b: [r[7], r[8]], sa: r[5], sb: r[6], rest: String(r[9] || '') };
+    });
+  var standings = readRows_(ss.getSheetByName(SH_HRANK), HRANK_HEADER.length)
+    .filter(function (r) { return String(r[0]) === id; })
+    .map(function (r) { return r.slice(1); });
+  return { event: eventObj_(ev), matches: matches, standings: standings };
+}
+
+/** Hapus satu sesi dari riwayat. Sesi yang sedang berjalan tidak bisa dihapus. */
+function deleteEvent(id, pin) {
+  requirePin_(pin);
+  return withLock_(function () {
+    id = String(id || '');
+    var set = SpreadsheetApp.getActive().getSheetByName(SH_SET);
+    if (set && String(set.getRange('B6').getValue()) === id) throw new Error('Sesi yang sedang berjalan tidak bisa dihapus.');
+    removeEvent_(id);
+    return getHistory();
+  });
+}
+
+/** Salin sesi berjalan (Jadwal + klasemen) ke sheet riwayat. Menimpa data sesi yang sama. */
+function syncHistory_() {
+  var ss = SpreadsheetApp.getActive();
+  var set = ss.getSheetByName(SH_SET);
+  var jd = ss.getSheetByName(SH_JADWAL);
+  if (!set || !jd || jd.getLastRow() < 2) return null;
+
+  var id = String(set.getRange('B6').getValue() || '');
+  if (!id) { id = newEventId_(); set.getRange('B6').setValue(id); }
+  var date = dateStr_(set.getRange('B4').getValue()) || today_();
+  var venue = String(set.getRange('B5').getValue() || '');
+  var title = String(set.getRange('B1').getValue() || 'Americano Padel');
+
+  var rows = jd.getRange(2, 1, jd.getLastRow() - 1, 9).getValues().filter(function (r) { return r[0] !== ''; });
+  var standings = computeStandings_();
+  var done = rows.filter(isScored_).length;
+  var courts = 0, rounds = 0;
+  rows.forEach(function (r) { courts = Math.max(courts, Number(r[1]) || 0); rounds = Math.max(rounds, Number(r[0]) || 0); });
+  var champion = done && standings.length ? standings[0][1] : '';
+  var now = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm');
+
+  upsert_(SH_EVENT, EVENT_HEADER, id,
+    [[id, date, venue, title, courts, rounds, standings.length, done, rows.length, champion, now]], [1, 10]);
+  upsert_(SH_HMATCH, HMATCH_HEADER, id, rows.map(function (r) {
+    return [id, r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8]];
+  }));
+  upsert_(SH_HRANK, HRANK_HEADER, id, standings.map(function (r) { return [id].concat(r); }));
+  return id;
+}
+
+function removeEvent_(id) {
+  upsert_(SH_EVENT, EVENT_HEADER, id, [], [1, 10]);
+  upsert_(SH_HMATCH, HMATCH_HEADER, id, []);
+  upsert_(SH_HRANK, HRANK_HEADER, id, []);
+}
+
+/**
+ * Ganti semua baris milik event `id` di sheet `name` dengan `rows`.
+ * textCols = indeks kolom (0-based) yang harus disimpan sebagai teks (tanggal).
+ */
+function upsert_(name, header, id, rows, textCols) {
+  var sh = sheetWithHeader_(name, header);
+  var n = header.length;
+  var keep = readRows_(sh, n).filter(function (r) { return r[0] !== '' && String(r[0]) !== String(id); });
+  var all = keep.concat(rows);
+  var last = sh.getLastRow();
+  if (last > 1) sh.getRange(2, 1, last - 1, n).clearContent();
+  if (!all.length) return;
+  (textCols || []).forEach(function (c) { sh.getRange(2, c + 1, all.length, 1).setNumberFormat('@'); });
+  all = all.map(function (r) {
+    return r.map(function (v, i) { return (textCols || []).indexOf(i) >= 0 ? dateStr_(v, i === 10) : v; });
+  });
+  sh.getRange(2, 1, all.length, n).setValues(all);
+}
+
+function eventObj_(r) {
+  return {
+    id: String(r[0]), date: dateStr_(r[1]), venue: String(r[2] || ''), title: String(r[3] || ''),
+    courts: Number(r[4]) || 0, rounds: Number(r[5]) || 0, players: Number(r[6]) || 0,
+    done: Number(r[7]) || 0, total: Number(r[8]) || 0, champion: String(r[9] || ''), updated: dateStr_(r[10], true)
+  };
+}
+
+function sheetWithHeader_(name, header) {
+  var ss = SpreadsheetApp.getActive();
+  var sh = ss.getSheetByName(name) || ss.insertSheet(name);
+  if (sh.getLastRow() === 0) {
+    sh.getRange(1, 1, 1, header.length).setValues([header]).setFontWeight('bold');
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+
+function readRows_(sh, n) {
+  if (!sh || sh.getLastRow() < 2) return [];
+  return sh.getRange(2, 1, sh.getLastRow() - 1, n).getValues();
+}
+
+function isScored_(r) { return r[4] !== '' && r[5] !== '' && r[4] !== null && r[5] !== null; }
+
+function countScored_() {
+  var jd = SpreadsheetApp.getActive().getSheetByName(SH_JADWAL);
+  if (!jd || jd.getLastRow() < 2) return 0;
+  return jd.getRange(2, 1, jd.getLastRow() - 1, 9).getValues().filter(isScored_).length;
+}
+
+function newEventId_() {
+  return 'EV' + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyyMMddHHmmss') +
+    Math.floor(Math.random() * 1000);
+}
+
+function today_() {
+  return Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
+}
+
+/** Sheets bisa mengubah teks tanggal jadi Date; kembalikan ke teks. */
+function dateStr_(v, withTime) {
+  if (v && typeof v.getTime === 'function') {
+    return Utilities.formatDate(v, Session.getScriptTimeZone(), withTime ? 'yyyy-MM-dd HH:mm' : 'yyyy-MM-dd');
+  }
+  return v === null || v === undefined ? '' : String(v);
 }
 
 /** Simpan skor satu pertandingan. Skor kosong = hapus. */
@@ -456,5 +666,7 @@ function saveScore_(row, sa, sb) {
     return n;
   });
   jd.getRange(row, 5, 1, 2).setValues([vals]);
-  return updateKlasemen();
+  var standings = updateKlasemen();
+  syncHistory_();
+  return standings;
 }

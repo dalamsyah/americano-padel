@@ -22,10 +22,37 @@
 
     /* ---------- Top bar ---------- */
     #top { position: sticky; top: 0; z-index: 5; background: var(--green); color: #fff; padding: calc(10px + var(--sat)) 14px 0; }
-    #top .row1 { display: flex; align-items: center; gap: 8px; }
-    #title { flex: 1; font-size: 18px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #top .row1 { display: flex; align-items: center; gap: 8px; padding-bottom: 10px; }
+    .titles { flex: 1; min-width: 0; }
+    #title { font-size: 18px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #subtitle { font-size: 12px; opacity: .85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #subtitle:empty { display: none; }
+
+    /* ---------- Riwayat ---------- */
+    .ev { display: block; width: 100%; text-align: left; border: 0; color: inherit; background: var(--card); border-radius: 14px; padding: 14px; margin-bottom: 10px; box-shadow: 0 1px 3px rgba(0,0,0,.1); }
+    .ev:active { transform: scale(.99); }
+    .ev-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .ev-date { font-weight: 800; font-size: 16px; }
+    .ev-venue { font-size: 14px; color: var(--green-d); font-weight: 600; margin-top: 2px; }
+    .ev-meta { font-size: 12px; color: var(--muted); margin-top: 6px; }
+    .ev-champ { font-size: 13px; margin-top: 6px; }
+    .ev-champ b { color: #8a6500; }
+    .badge.live { background: var(--gold); color: #3d2e00; }
+    .back { display: inline-flex; align-items: center; gap: 4px; border: 0; background: none; color: var(--green); font-weight: 700; font-size: 15px; padding: 6px 0; margin-bottom: 6px; }
+    .ev-head { background: var(--card); border-radius: 14px; padding: 14px; margin-bottom: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.1); }
+    .seg { display: flex; background: #e3e8e5; border-radius: 12px; padding: 4px; margin-bottom: 12px; }
+    .seg button { flex: 1; border: 0; background: none; padding: 9px; border-radius: 9px; font-weight: 700; font-size: 14px; color: var(--muted); }
+    .seg button.on { background: #fff; color: var(--green-d); box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+    .hround { font-weight: 800; font-size: 14px; margin: 14px 2px 6px; color: var(--muted); }
+    .hm { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; align-items: center; background: var(--card); border-radius: 12px; padding: 10px 12px; margin-bottom: 6px; font-size: 14px; }
+    .hm .r { text-align: right; }
+    .hm .s { font-weight: 800; font-size: 18px; white-space: nowrap; }
+    .hm .c { grid-column: 1 / -1; font-size: 11px; color: var(--muted); }
+    .hm .win { font-weight: 800; color: var(--green-d); }
+    .btn.danger { background: transparent; color: #c62828; border: 2px solid #c62828; }
+    .search { margin-bottom: 12px; }
     .icon-btn { background: rgba(255,255,255,.18); color: #fff; border: 0; border-radius: 10px; height: 38px; padding: 0 12px; font-size: 14px; font-weight: 600; }
-    #chips { display: flex; gap: 8px; overflow-x: auto; padding: 12px 0 12px; scrollbar-width: none; scroll-snap-type: x proximity; }
+    #chips { display: flex; gap: 8px; overflow-x: auto; padding: 2px 0 12px; scrollbar-width: none; scroll-snap-type: x proximity; }
     #chips::-webkit-scrollbar { display: none; }
     .chip { flex: none; min-width: 44px; height: 38px; padding: 0 12px; border-radius: 19px; border: 2px solid rgba(255,255,255,.35); background: transparent; color: #fff; font-size: 15px; font-weight: 600; scroll-snap-align: center; position: relative; }
     .chip.done::after { content: ''; position: absolute; top: 3px; right: 3px; width: 8px; height: 8px; border-radius: 50%; background: var(--gold); }
@@ -69,7 +96,8 @@
     .card { background: var(--card); border-radius: 16px; padding: 16px; box-shadow: 0 1px 3px rgba(0,0,0,.12); }
     label { display: block; font-size: 13px; font-weight: 600; color: var(--muted); margin: 14px 0 6px; }
     label:first-child { margin-top: 0; }
-    input[type=text], input[type=number], textarea { width: 100%; padding: 12px; font-size: 16px; border: 1.5px solid var(--line); border-radius: 12px; font-family: inherit; background: #fff; color: var(--text); }
+    input[type=date] { -webkit-appearance: none; appearance: none; min-height: 47px; }
+    input[type=text], input[type=number], input[type=date], textarea { width: 100%; padding: 12px; font-size: 16px; border: 1.5px solid var(--line); border-radius: 12px; font-family: inherit; background: #fff; color: var(--text); }
     input:focus, textarea:focus { outline: none; border-color: var(--green); }
     textarea { min-height: 220px; resize: vertical; line-height: 1.6; }
     .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
@@ -130,7 +158,10 @@
 <body>
   <div id="top">
     <div class="row1">
-      <div id="title">Americano Padel</div>
+      <div class="titles">
+        <div id="title">Americano Padel</div>
+        <div id="subtitle"></div>
+      </div>
       <button class="icon-btn" id="btn-tv">Papan skor</button>
     </div>
     <div id="chips"></div>
@@ -139,10 +170,15 @@
   <main>
     <section id="tab-jadwal"><div class="empty">Memuat...</div></section>
     <section id="tab-klasemen" hidden></section>
+    <section id="tab-riwayat" hidden></section>
     <section id="tab-setup" hidden>
       <div class="card">
         <label for="f-title">Nama turnamen</label>
         <input type="text" id="f-title" autocomplete="off">
+        <div class="two">
+          <div><label for="f-date">Tanggal main</label><input type="date" id="f-date"></div>
+          <div><label for="f-venue">Lokasi / lapangan</label><input type="text" id="f-venue" autocomplete="off" placeholder="mis. Padel ABC"></div>
+        </div>
         <div class="two">
           <div><label for="f-courts">Lapangan</label><input type="number" id="f-courts" min="1" inputmode="numeric"></div>
           <div><label for="f-rounds">Ronde</label><input type="number" id="f-rounds" min="1" inputmode="numeric"></div>
@@ -150,8 +186,9 @@
         <label for="f-players">Pemain (satu nama per baris)</label>
         <textarea id="f-players" autocapitalize="words" spellcheck="false"></textarea>
         <div class="count" id="f-count"></div>
-        <button class="btn alt" id="btn-gen">Simpan &amp; buat jadwal</button>
-        <button class="btn ghost" id="btn-save">Simpan saja</button>
+        <button class="btn alt" id="btn-gen">Buat jadwal baru</button>
+        <button class="btn ghost" id="btn-save">Simpan perubahan sesi ini</button>
+        <div class="count">"Buat jadwal baru" memulai sesi baru. Sesi sebelumnya tetap tersimpan di tab Riwayat.</div>
       </div>
     </section>
   </main>
@@ -162,6 +199,9 @@
     </button>
     <button data-tab="klasemen">
       <svg viewBox="0 0 24 24"><path d="M6 21V11M12 21V4M18 21v-7"/></svg>Klasemen
+    </button>
+    <button data-tab="riwayat">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Riwayat
     </button>
     <button data-tab="setup">
       <svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 3-6 6.5-6s6.5 2.5 6.5 6M17 11a3 3 0 100-6M21.5 19c0-2.5-1.5-4.3-3.5-5"/></svg>Pemain
@@ -223,7 +263,7 @@
         withSuccessHandler: function (f) { return makeRunner(f, bad); },
         withFailureHandler: function (f) { return makeRunner(ok, f); }
       };
-      ['getState', 'checkPin', 'saveSetup', 'generateFromWeb', 'saveScore'].forEach(function (fn) {
+      ['getState', 'checkPin', 'saveSetup', 'generateFromWeb', 'saveScore', 'getHistory', 'getEvent', 'deleteEvent'].forEach(function (fn) {
         api[fn] = function () {
           var args = Array.prototype.slice.call(arguments);
           if (!/^https:\/\/script\.google\.com\//.test(API_URL)) {
@@ -309,13 +349,15 @@
 
     function render() {
       $('title').textContent = state.title;
+      $('subtitle').textContent = [fmtDate(state.date), state.venue].filter(Boolean).join(' \u00B7 ');
       renderChips(); renderJadwal(); renderKlasemen(); renderSetup(); renderTv();
     }
 
     // ---------- Tabs ----------
     function showTab(t) {
       document.querySelectorAll('#nav button').forEach(function (b) { b.classList.toggle('active', b.dataset.tab === t); });
-      ['jadwal', 'klasemen', 'setup'].forEach(function (x) { $('tab-' + x).hidden = (x !== t); });
+      ['jadwal', 'klasemen', 'riwayat', 'setup'].forEach(function (x) { $('tab-' + x).hidden = (x !== t); });
+      if (t === 'riwayat') loadHistory();
       $('chips').hidden = (t !== 'jadwal');
       window.scrollTo(0, 0);
     }
@@ -408,20 +450,22 @@
       t.appendChild(el('h2', '', 'Klasemen'));
       box.appendChild(t);
       if (!state.standings.length) { box.appendChild(el('div', 'empty', 'Belum ada pemain.')); return; }
-      state.standings.forEach(function (r, i) {
-        // r: [rank, nama, main, menang, seri, kalah, poin, poinLawan, selisih]
-        var row = el('div', 'rank' + (i < 3 ? ' r' + (i + 1) : ''));
-        row.appendChild(el('div', 'no', r[0]));
-        var info = el('div', 'info');
-        info.appendChild(el('div', 'nm', r[1]));
-        info.appendChild(el('div', 'st', 'Main ' + r[2] + '  |  M ' + r[3] + '  S ' + r[4] + '  K ' + r[5] + '  |  Selisih ' + (r[8] > 0 ? '+' : '') + r[8]));
-        row.appendChild(info);
-        var pt = el('div', 'pt');
-        pt.appendChild(el('b', '', r[6]));
-        pt.appendChild(el('small', '', 'poin'));
-        row.appendChild(pt);
-        box.appendChild(row);
-      });
+      state.standings.forEach(function (r, i) { box.appendChild(rankRow(r, i)); });
+    }
+
+    // r: [rank, nama, main, menang, seri, kalah, poin, poinLawan, selisih]
+    function rankRow(r, i) {
+      var row = el('div', 'rank' + (i < 3 ? ' r' + (i + 1) : ''));
+      row.appendChild(el('div', 'no', r[0]));
+      var info = el('div', 'info');
+      info.appendChild(el('div', 'nm', r[1]));
+      info.appendChild(el('div', 'st', 'Main ' + r[2] + '  |  M ' + r[3] + '  S ' + r[4] + '  K ' + r[5] + '  |  Selisih ' + (r[8] > 0 ? '+' : '') + r[8]));
+      row.appendChild(info);
+      var pt = el('div', 'pt');
+      pt.appendChild(el('b', '', r[6]));
+      pt.appendChild(el('small', '', 'poin'));
+      row.appendChild(pt);
+      return row;
     }
 
     // ---------- Setup ----------
@@ -429,6 +473,8 @@
       var ae = document.activeElement;
       if (ae && ae.closest && ae.closest('#tab-setup')) return;
       $('f-title').value = state.title;
+      $('f-date').value = state.date || todayStr();
+      $('f-venue').value = state.venue || '';
       $('f-courts').value = state.courts;
       $('f-rounds').value = state.rounds;
       $('f-players').value = state.players.join('\n');
@@ -444,26 +490,169 @@
     $('f-courts').oninput = updateCount;
 
     function formData() {
-      return { title: $('f-title').value, courts: $('f-courts').value, rounds: $('f-rounds').value, players: playerList() };
+      return {
+        title: $('f-title').value, date: $('f-date').value, venue: $('f-venue').value.trim(),
+        courts: $('f-courts').value, rounds: $('f-rounds').value, players: playerList()
+      };
     }
     $('btn-save').onclick = function () {
+      var d = formData();
+      var scored = state.matches.some(hasScore);
+      if (scored && (d.date !== state.date || d.venue !== (state.venue || '')) &&
+          !confirm('Tanggal/lokasi sesi yang SEDANG BERJALAN akan diubah.\nUntuk sesi main baru, pakai "Buat jadwal baru".\n\nTetap ubah sesi ini?')) return;
       var pin = getPin(); if (!pin) return;
       setBusy(true);
-      google.script.run.withSuccessHandler(function (s) { state = s; setBusy(false); render(); toast('Tersimpan'); })
-        .withFailureHandler(fail).saveSetup(formData(), pin);
+      google.script.run.withSuccessHandler(function (s) { state = s; histList = null; setBusy(false); render(); toast('Tersimpan'); })
+        .withFailureHandler(fail).saveSetup(d, pin);
     };
     $('btn-gen').onclick = function () {
-      if (state.matches.length && !confirm('Jadwal dan skor yang ada akan ditimpa. Lanjut?')) return;
+      var d = formData();
+      var where = fmtDate(d.date) + (d.venue ? ' di ' + d.venue : '');
+      var msg = state.matches.some(hasScore)
+        ? 'Sesi sekarang disimpan ke Riwayat, lalu jadwal baru dibuat untuk ' + where + '. Lanjut?'
+        : 'Buat jadwal untuk ' + where + '?';
+      if (!confirm(msg)) return;
       var pin = getPin(); if (!pin) return;
       setBusy(true);
-      google.script.run.withSuccessHandler(function () {
-        google.script.run.withSuccessHandler(function (s) {
-          state = s; selRound = autoRound(); setBusy(false);
-          document.activeElement && document.activeElement.blur();
-          render(); showTab('jadwal'); toast('Jadwal dibuat');
-        }).withFailureHandler(fail).generateFromWeb(pin);
-      }).withFailureHandler(fail).saveSetup(formData(), pin);
+      google.script.run.withSuccessHandler(function (s) {
+        state = s; histList = null; selRound = autoRound(); setBusy(false);
+        document.activeElement && document.activeElement.blur();
+        render(); showTab('jadwal'); toast('Jadwal dibuat');
+      }).withFailureHandler(fail).generateFromWeb(d, pin);
     };
+
+    // ---------- Riwayat ----------
+    var histList = null;     // daftar sesi (cache)
+    var histView = null;    // null = daftar, atau { id, data, tab }
+    var histQuery = '';
+    var BULAN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+    var HARI = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
+
+    function todayStr() {
+      var d = new Date(), p = function (n) { return (n < 10 ? '0' : '') + n; };
+      return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
+    }
+    function fmtDate(s) {
+      var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s || '');
+      if (!m) return s || '';
+      var d = new Date(+m[1], +m[2] - 1, +m[3]);
+      return HARI[d.getDay()] + ', ' + (+m[3]) + ' ' + BULAN[+m[2] - 1] + ' ' + m[1];
+    }
+
+    function loadHistory(force) {
+      if (histList && !force) { renderRiwayat(); return; }
+      if (!histList) $('tab-riwayat').innerHTML = '<div class="empty">Memuat riwayat...</div>';
+      google.script.run.withSuccessHandler(function (h) { histList = h; renderRiwayat(); })
+        .withFailureHandler(fail).getHistory();
+    }
+
+    function openEvent(id) {
+      histView = { id: id, data: null, tab: 'klasemen' };
+      renderRiwayat(); window.scrollTo(0, 0);
+      google.script.run.withSuccessHandler(function (d) {
+        if (histView && histView.id === id) { histView.data = d; renderRiwayat(); }
+      }).withFailureHandler(function (e) { histView = null; fail(e); renderRiwayat(); }).getEvent(id);
+    }
+
+    function renderRiwayat() {
+      var box = $('tab-riwayat'); box.innerHTML = '';
+      if (histView) return renderEventDetail(box);
+
+      var t = el('div', 'section-title');
+      t.appendChild(el('h2', '', 'Riwayat'));
+      t.appendChild(el('span', '', histList ? histList.length + ' sesi' : ''));
+      box.appendChild(t);
+      if (!histList) return;
+      if (!histList.length) { box.appendChild(el('div', 'empty', 'Belum ada sesi tersimpan.')); return; }
+
+      var q = el('input', 'search'); q.type = 'text'; q.placeholder = 'Cari lokasi, tanggal, atau juara'; q.value = histQuery;
+      q.oninput = function () { histQuery = q.value; drawList(); };
+      box.appendChild(q);
+      var list = el('div'); box.appendChild(list);
+
+      function drawList() {
+        list.innerHTML = '';
+        var s = histQuery.trim().toLowerCase();
+        var shown = histList.filter(function (e) {
+          return !s || [e.venue, e.title, e.champion, e.date, fmtDate(e.date)].join(' ').toLowerCase().indexOf(s) >= 0;
+        });
+        if (!shown.length) list.appendChild(el('div', 'empty', 'Tidak ada yang cocok.'));
+        shown.forEach(function (e) {
+          var c = el('button', 'ev');
+          var top = el('div', 'ev-top');
+          top.appendChild(el('div', 'ev-date', fmtDate(e.date)));
+          var live = state && e.id === state.eventId;
+          top.appendChild(el('span', 'badge' + (live ? ' live' : e.done >= e.total ? ' ok' : ''), live ? 'Berjalan' : e.done >= e.total ? 'Selesai' : 'Sebagian'));
+          c.appendChild(top);
+          c.appendChild(el('div', 'ev-venue', e.venue || 'Lokasi belum diisi'));
+          c.appendChild(el('div', 'ev-meta', e.title + ' \u00B7 ' + e.players + ' pemain \u00B7 ' + e.courts + ' lapangan \u00B7 ' + e.done + '/' + e.total + ' pertandingan'));
+          if (e.champion) {
+            var ch = el('div', 'ev-champ', e.done >= e.total ? 'Juara: ' : 'Teratas sementara: ');
+            ch.appendChild(el('b', '', e.champion));
+            c.appendChild(ch);
+          }
+          c.onclick = function () { openEvent(e.id); };
+          list.appendChild(c);
+        });
+      }
+      drawList();
+    }
+
+    function renderEventDetail(box) {
+      var back = el('button', 'back', '\u2039 Semua riwayat');
+      back.onclick = function () { histView = null; renderRiwayat(); window.scrollTo(0, 0); };
+      box.appendChild(back);
+
+      var d = histView.data;
+      if (!d) { box.appendChild(el('div', 'empty', 'Memuat...')); return; }
+      var e = d.event;
+
+      var head = el('div', 'ev-head');
+      head.appendChild(el('div', 'ev-date', fmtDate(e.date)));
+      head.appendChild(el('div', 'ev-venue', e.venue || 'Lokasi belum diisi'));
+      head.appendChild(el('div', 'ev-meta', e.title + ' \u00B7 ' + e.players + ' pemain \u00B7 ' + e.rounds + ' ronde \u00B7 ' + e.done + '/' + e.total + ' pertandingan'));
+      if (e.champion) { var ch = el('div', 'ev-champ', e.done >= e.total ? 'Juara: ' : 'Teratas sementara: '); ch.appendChild(el('b', '', e.champion)); head.appendChild(ch); }
+      box.appendChild(head);
+
+      var seg = el('div', 'seg');
+      [['klasemen', 'Klasemen'], ['match', 'Pertandingan']].forEach(function (x) {
+        var b = el('button', histView.tab === x[0] ? 'on' : '', x[1]);
+        b.onclick = function () { histView.tab = x[0]; renderRiwayat(); };
+        seg.appendChild(b);
+      });
+      box.appendChild(seg);
+
+      if (histView.tab === 'klasemen') {
+        if (!d.standings.length) box.appendChild(el('div', 'empty', 'Belum ada data.'));
+        d.standings.forEach(function (r, i) { box.appendChild(rankRow(r, i)); });
+      } else {
+        var curR = null;
+        d.matches.forEach(function (m) {
+          if (m.round !== curR) {
+            curR = m.round;
+            box.appendChild(el('div', 'hround', 'Ronde ' + m.round + (m.rest ? '  \u00B7  istirahat: ' + m.rest : '')));
+          }
+          var has = hasScore(m), aw = has && m.sa > m.sb, bw = has && m.sb > m.sa;
+          var row = el('div', 'hm');
+          row.appendChild(el('div', 'c', 'Lapangan ' + m.court));
+          row.appendChild(el('div', aw ? 'win' : '', m.a[0] + ' & ' + m.a[1]));
+          row.appendChild(el('div', 's', has ? m.sa + ' : ' + m.sb : '-'));
+          row.appendChild(el('div', 'r' + (bw ? ' win' : ''), m.b[0] + ' & ' + m.b[1]));
+          box.appendChild(row);
+        });
+      }
+
+      if (!(state && e.id === state.eventId)) {
+        var del = el('button', 'btn danger', 'Hapus sesi ini dari riwayat');
+        del.onclick = function () {
+          if (!confirm('Hapus sesi ' + fmtDate(e.date) + (e.venue ? ' di ' + e.venue : '') + ' dari riwayat? Tidak bisa dibatalkan.')) return;
+          var pin = getPin(); if (!pin) return;
+          google.script.run.withSuccessHandler(function (h) { histList = h; histView = null; renderRiwayat(); toast('Sesi dihapus'); })
+            .withFailureHandler(fail).deleteEvent(e.id, pin);
+        };
+        box.appendChild(del);
+      }
+    }
 
     // ---------- Input skor layar penuh ----------
     var cur = null, sa = 0, sb = 0;
@@ -501,7 +690,7 @@
       var m = cur;
       setBusy(true);
       google.script.run.withSuccessHandler(function (st) {
-        m.sa = a; m.sb = b; state.standings = st;
+        m.sa = a; m.sb = b; state.standings = st; histList = null;
         setBusy(false); closeScorer();
         renderChips(); renderJadwal(); renderKlasemen(); renderTv();
         toast(msg);
@@ -515,7 +704,7 @@
 
     function renderTv() {
       if (!$('tv').classList.contains('open') || !state) return;
-      $('tv-title').textContent = state.title;
+      $('tv-title').textContent = state.title + (state.venue ? ' \u00B7 ' + state.venue : '');
       var rs = roundNumbers(), c = currentTvRound();
       $('tv-round').textContent = c === null ? '-' : 'R' + c + '/' + rs.length;
       $('tv-auto').style.opacity = tvRound === null ? 1 : 0.6;

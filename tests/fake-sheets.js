@@ -54,6 +54,16 @@ class Range {
   }
   setFontWeight() { return this; } setBackground() { return this; } setFontColor() { return this; }
   setHorizontalAlignment() { return this; } setBorder() { return this; } setDataValidation() { return this; }
+  setNumberFormat() { return this; }
+}
+
+// Format sederhana untuk pola yang dipakai Code.gs. Jam di-geser ke WIB (UTC+7).
+function fakeFormat(d, fmt) {
+  const w = new Date(d.getTime() + 7 * 3600 * 1000);
+  const p = (n, l = 2) => String(n).padStart(l, '0');
+  return fmt
+    .replace('yyyy', w.getUTCFullYear()).replace('MM', p(w.getUTCMonth() + 1)).replace('dd', p(w.getUTCDate()))
+    .replace('HH', p(w.getUTCHours())).replace('mm', p(w.getUTCMinutes())).replace('ss', p(w.getUTCSeconds()));
 }
 
 function createEnv() {
@@ -75,7 +85,9 @@ function createEnv() {
       MimeType: { JSON: 'application/json' },
       createTextOutput: (s) => ({ text: s, setMimeType() { return this; }, getContent() { return this.text; } }),
     },
-    HtmlService: {}, console, Math, Number, String, Object, Array, JSON, parseInt, isNaN, Infinity, Error,
+    Utilities: { formatDate: (d, tz, fmt) => fakeFormat(d, fmt) },
+    Session: { getScriptTimeZone: () => 'Asia/Jakarta' },
+    HtmlService: {}, console, Math, Number, String, Object, Array, JSON, Date, parseInt, isNaN, Infinity, Error,
   };
   vm.createContext(ctx);
   vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'Code.gs'), 'utf8'), ctx);

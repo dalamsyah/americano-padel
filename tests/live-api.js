@@ -28,6 +28,17 @@ async function call(fn, args) {
   t('header CORS mengizinkan origin lain', s.cors === '*', s.cors);
   if (v) console.log(`     judul="${v.title}", pemain=${v.players.length}, pertandingan=${v.matches.length}, klasemen=${v.standings.length}`);
 
+  t('getState punya field riwayat (eventId/date/venue) -> Code.gs versi baru', !!v && 'eventId' in v && 'date' in v && 'venue' in v);
+  const h = await call('getHistory', []);
+  t('getHistory berhasil', h.body && h.body.ok === true, h.body && h.body.message);
+  if (h.body && h.body.ok) {
+    console.log(`     riwayat: ${h.body.value.length} sesi`);
+    if (h.body.value[0]) {
+      const g = await call('getEvent', [h.body.value[0].id]);
+      t('getEvent sesi terbaru berhasil', g.body.ok === true, g.body.message);
+    }
+  }
+
   const n = await call('saveScore', [2, 1, 1]);
   t('saveScore tanpa PIN ditolak', n.body.ok === false && /PIN/.test(n.body.message), n.body.message);
   const w = await call('checkPin', ['000000']);

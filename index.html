@@ -6,6 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0f7a3a">
   <title>Americano Padel</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='45' fill='%23f6c026'/%3E%3C/svg%3E">
   <style>
     :root {
       --green: #0f7a3a; --green-d: #0a5a2a; --green-l: #e6f4ea;
@@ -377,8 +378,8 @@
       // navigasi ronde
       var rs = roundNumbers(), i = rs.indexOf(selRound);
       var nav = el('div', 'two');
-      var prev = el('button', 'btn ghost', 'Ronde sebelumnya');
-      var next = el('button', 'btn', 'Ronde berikutnya');
+      var prev = el('button', 'btn ghost', '\u2039 Sebelumnya');
+      var next = el('button', 'btn', 'Berikutnya \u203A');
       prev.disabled = i <= 0; next.disabled = i >= rs.length - 1;
       prev.onclick = function () { selRound = rs[i - 1]; renderChips(); renderJadwal(); window.scrollTo(0, 0); };
       next.onclick = function () { selRound = rs[i + 1]; renderChips(); renderJadwal(); window.scrollTo(0, 0); };

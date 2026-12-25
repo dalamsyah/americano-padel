@@ -21,7 +21,7 @@ Setiap kali `Code.gs` berubah: **Deploy → Manage deployments → Edit → Vers
 
 ## 2. Pasang frontend (GitHub Pages)
 
-1. Di `index.html`, ganti `PASTE_URL_EXEC_DI_SINI` dengan URL `/exec`, lalu commit dan push.
+1. Di `index.html`, isi `API_URL` dengan URL `/exec`, lalu commit dan push.
 2. Di GitHub: **Settings → Pages → Source: Deploy from a branch → `main` / `(root)`**.
 3. Buka `https://<username>.github.io/americano-padel/`.
 

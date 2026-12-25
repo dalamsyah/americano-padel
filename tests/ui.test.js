@@ -31,7 +31,7 @@ function check(name, cond, extra) {
 
   // Halaman disajikan seperti di GitHub Pages; API Apps Script diarahkan ke doPost() asli.
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8')
-    .replace("'PASTE_URL_EXEC_DI_SINI'", `'${API}'`);
+    .replace(/var API_URL = '[^']*'/, `var API_URL = '${API}'`);
   check('placeholder API_URL ada di index.html', html.includes(API));
   await page.route(PAGE_URL, (r) => r.fulfill({ status: 200, contentType: 'text/html', body: html }));
   await page.route(API, async (r) => {
